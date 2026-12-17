@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Cribbage">
+<meta name="theme-color" content="#0a3a1f">
+<title>Cribbage</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0a3a1f; }
+  body { font-family: Georgia, serif; color: #fff; touch-action: manipulation; -webkit-user-select: none; user-select: none;
+         background: radial-gradient(ellipse at center, #1e7a42, #0a3a1f); }
+  #frame { position: fixed; top: env(safe-area-inset-top); bottom: env(safe-area-inset-bottom); left: env(safe-area-inset-left); right: env(safe-area-inset-right); }
+  #stage { position: absolute; transform-origin: 0 0; }
+  .abs { position: absolute; }
+  .card { position: absolute; left: 0; top: 0; width: 110px; height: 160px; transform-origin: 0 0; perspective: 700px;
+          transition: transform .42s cubic-bezier(.2,.7,.3,1); }
+  .card .in { position: absolute; inset: 0; transform-style: preserve-3d; -webkit-transform-style: preserve-3d; transition: transform .3s; }
+  .card.up .in { transform: rotateY(180deg); }
+  .card svg { position: absolute; inset: 0; width: 100%; height: 100%; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+              border-radius: 9px; box-shadow: 2px 3px 5px rgba(0,0,0,.35); }
+  .card svg.face { transform: rotateY(180deg); }
+  .card.dim .face { filter: brightness(.6); }
+  .card.mine { cursor: pointer; }
+  #board { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  #action { position: absolute; font: 20px Georgia, serif; color: #111; background: #e0ba6e; border: 1px solid #8a6d32; border-radius: 6px; cursor: pointer; z-index: 200; }
+  #action:disabled { opacity: .45; cursor: default; }
+  #message { position: absolute; line-height: 1.25; }
+  #count { position: absolute; text-align: center; width: 340px; }
+  #scores { position: absolute; background: rgba(0,0,0,.28); border: 1px solid rgba(224,186,110,.6); border-radius: 8px; }
+  #cpuScore { color: #ff8c82; } #youScore { color: #8cbeff; }
+  #breakdown { position: absolute; overflow-y: auto; touch-action: pan-y; }
+  #breakdown h3 { margin: 0 0 6px; font-weight: normal; }
+  #breakdown .row { display: flex; justify-content: space-between; gap: 8px; }
+  #log, #sheetLog { overflow-y: auto; touch-action: pan-y; background: rgba(0,0,0,.28); font: 13px system-ui, sans-serif; color: #dcdcdc; padding: 6px; }
+  #log { position: absolute; }
+  #log div, #sheetLog div { padding: 2px 0; white-space: pre; }
+  #cribLabel { position: absolute; text-align: center; font-size: 16px; }
+  #menuBtn { position: fixed; z-index: 500; top: calc(env(safe-area-inset-top) + 4px); right: calc(env(safe-area-inset-right) + 4px);
+             width: 44px; height: 44px; font-size: 24px; color: #fff; background: rgba(0,0,0,.35); border: 1px solid rgba(224,186,110,.6); border-radius: 10px; cursor: pointer; }
+  .overlay { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.6); }
+  .overlay[hidden] { display: none; }
+  .sheet { width: min(340px, 88vw); max-height: 86%; display: flex; flex-direction: column; gap: 12px; padding: 20px; background: #123f26; border: 1px solid #e0ba6e; border-radius: 14px; }
+  .sheet h1, .sheet h2 { margin: 0; text-align: center; font-weight: normal; }
+  .sheet button { font: 19px Georgia, serif; min-height: 48px; color: #111; background: #e0ba6e; border: 0; border-radius: 8px; cursor: pointer; }
+  .sheet label { display: flex; align-items: center; gap: 12px; }
+  .sheet input[type=range] { flex: 1; height: 36px; accent-color: #e0ba6e; }
+  #sheetLog { flex: 1; min-height: 60px; max-height: 30vh; border-radius: 8px; }
+</style>
+</head>
+<body>
+<div id="frame"><div id="stage">
+  <div id="board"></div>
+  <div id="scores"><div id="cpuScore"></div><div id="youScore"></div></div>
+  <div id="message"></div>
+  <div id="count"></div>
+  <div id="cribLabel"></div>
+  <div id="deck"></div>
+  <div id="cards"></div>
+  <div id="breakdown"></div>
+  <div id="log"></div>
+  <button id="action"></button>
+</div></div>
+<button id="menuBtn" aria-label="Menu">☰</button>
+<div class="overlay" id="menu" hidden><div class="sheet">
+  <h2>Menu</h2>
+  <button id="newGame">New game</button>
+  <button id="voiceBtn"></button>
+  <button id="soundBtn"></button>
+  <label>Volume <input id="volume" type="range" min="0" max="1" step="0.05"></label>
+  <div id="sheetLog"></div>
+  <button id="closeMenu">Back to the game</button>
+</div></div>
+<div class="overlay" id="start"><div class="sheet">
+  <h1>Cribbage</h1>
+  <button id="startBtn">Deal me in</button>
+</div></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

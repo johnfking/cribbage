@@ -1,0 +1,440 @@
+import * as C from './core.js';
+const { YOU, CPU } = C;
+const $ = id => document.getElementById(id);
+
+// ---------- settings + audio ----------
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem('crib.' + k)) ?? d; } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem('crib.' + k, JSON.stringify(v)); } catch {} };
+const prefs = { voice: load('voice', true), sound: load('sound', true), volume: load('volume', .7) };
+
+let ctx = null, gain = null;
+const buffers = new Map();
+function unlockAudio() {
+  if (!ctx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (navigator.audioSession) navigator.audioSession.type = 'playback'; // play even with the iPhone's silent switch on
+    ctx = new AC();
+    gain = ctx.createGain();
+    gain.gain.value = prefs.volume;
+    gain.connect(ctx.destination);
+  }
+  if (ctx.state !== 'running') ctx.resume();
+}
+document.addEventListener('pointerup', unlockAudio);
+function buffer(url) {
+  if (!buffers.has(url)) buffers.set(url, fetch(url)
+    .then(r => { if (!r.ok) throw new Error(r.status + ' ' + url); return r.arrayBuffer(); })
+    .then(b => ctx.decodeAudioData(b))
+    .catch(e => { console.error(e); buffers.delete(url); return null; }));
+  return buffers.get(url);
+}
+async function playUrl(url, holder) {
+  const b = await buffer(url);
+  if (!b || holder?.cancelled) return;
+  await new Promise(done => {
+    const s = ctx.createBufferSource();
+    s.buffer = b; s.connect(gain);
+    s.onended = done;
+    if (holder) holder.source = s;
+    s.start();
+    setTimeout(done, b.duration * 1000 + 400); // don't hang the queue if the tab is suspended
+  });
+}
+const variants = { deal: 1, select: 2, play: 4, flip: 1, peg: 3, go: 1, go2: 1, win: 1, lose: 1 };
+function sfx(name, delay = 0) {
+  setTimeout(() => {
+    if (!prefs.sound || !ctx) return;
+    playUrl(`sounds/${name}-${1 + Math.floor(Math.random() * variants[name])}.wav`);
+  }, delay);
+}
+let talk = { cancelled: false, queue: [], busy: false };
+function hush() {
+  talk.cancelled = true;
+  try { talk.source?.stop(); } catch {}
+  talk = { cancelled: false, queue: [], busy: false };
+}
+async function say(who, keys, replace) {
+  if (replace) hush();
+  if (!prefs.voice || !ctx) return;
+  const t = talk;
+  t.queue.push(...keys.map(k => `voice/${who}/${k}.wav`));
+  t.queue.forEach(buffer);
+  if (t.busy) return;
+  t.busy = true;
+  while (t.queue.length && !t.cancelled) await playUrl(t.queue.shift(), t);
+  t.busy = false;
+}
+
+// ---------- layouts ----------
+const LAYOUTS = {
+  wide: {
+    w: 1500, h: 940, board: { x: 20, y: 20, s: 1, turn: false },
+    scores: { x: 1205, y: 58, w: 275, font: 27, pad: '10px 14px' },
+    message: { x: 1207, y: 165, w: 273, font: 21, align: 'left' },
+    breakdown: { x: 1207, y: 255, w: 273, h: 255, font: 15, title: 19 },
+    log: { x: 1205, y: 520, w: 275, h: 400 },
+    deck: { x: 367, y: 382, s: 1 }, starter: { x: 510, y: 390, s: 1 }, showStarter: { x: 510, y: 390, s: 1 },
+    hand: [{ cx: 705, y: 750, step: 116, s: 1 }, { cx: 705, y: 30, step: 116, s: 1 }],
+    played: [{ x: 640, y: 500, step: 48, s: 1 }, { x: 640, y: 240, step: 48, s: 1 }],
+    show: { x: 648, y: 390, step: 120, s: 1 },
+    crib: [{ x: 1055, y: 750, s: 1, lx: 1040, ly: 720 }, { x: 1055, y: 30, s: 1, lx: 1040, ly: 208 }],
+    count: { x: 720, y: 425, font: 40 }, action: { x: 590, y: 683, w: 230, h: 44 },
+  },
+  tall: {
+    w: 640, h: 1110, board: { x: 10, y: 56, s: 620 / 900, turn: true },
+    scores: { x: 10, y: 4, w: 560, font: 23, pad: '9px 14px', row: true },
+    message: { x: 10, y: 275, w: 620, font: 22, align: 'center' },
+    breakdown: { x: 24, y: 642, w: 592, h: 184, font: 18, title: 21 },
+    log: null,
+    deck: { x: 12, y: 505, s: .7 }, starter: { x: 100, y: 497, s: .8 }, showStarter: { x: 26, y: 470, s: 1 },
+    hand: [{ cx: 320, y: 930, step: 102, s: 1 }, { cx: 280, y: 330, step: 84, s: .7 }],
+    played: [{ x: 234, y: 662, step: 52, s: .95 }, { x: 234, y: 448, step: 52, s: .95 }],
+    show: { x: 154, y: 470, step: 117, s: 1 },
+    crib: [{ x: 558, y: 828, s: .55, lx: 500, ly: 0 }, { x: 556, y: 330, s: .6, lx: 500, ly: 0 }],
+    count: { x: 250, y: 610, font: 32 }, action: { x: 185, y: 838, w: 270, h: 60 },
+  },
+};
+let lay = LAYOUTS.wide;
+function place(el, o) { Object.assign(el.style, o); }
+const px = n => n + 'px';
+function relayout() {
+  const f = $('frame'), W = f.clientWidth, H = f.clientHeight;
+  lay = W / H < .95 ? LAYOUTS.tall : LAYOUTS.wide;
+  const top = lay === LAYOUTS.tall ? 0 : 0;
+  const s = Math.min(W / lay.w, (H - top) / lay.h);
+  place($('stage'), { width: px(lay.w), height: px(lay.h), transform: `translate(${(W - lay.w * s) / 2}px, ${(H - lay.h * s) / 2}px) scale(${s})` });
+  const b = lay.board;
+  $('board').style.transform = b.turn ? `translate(${b.x + 900 * b.s}px, ${b.y}px) scale(${b.s}) rotate(90deg)` : `translate(${b.x}px, ${b.y}px)`;
+  document.querySelectorAll('#board text').forEach(t => t.setAttribute('transform', b.turn ? `rotate(-90 ${t.getAttribute('x')} ${t.getAttribute('y')})` : ''));
+  const sc = lay.scores;
+  place($('scores'), { left: px(sc.x), top: px(sc.y), width: px(sc.w), fontSize: px(sc.font), padding: sc.pad,
+    display: sc.row ? 'flex' : 'block', justifyContent: 'space-between' });
+  const m = lay.message;
+  place($('message'), { left: px(m.x), top: px(m.y), width: px(m.w), fontSize: px(m.font), textAlign: m.align });
+  const d = lay.breakdown;
+  place($('breakdown'), { left: px(d.x), top: px(d.y), width: px(d.w), height: px(d.h), fontSize: px(d.font) });
+  $('log').style.display = lay.log ? 'block' : 'none';
+  if (lay.log) place($('log'), { left: px(lay.log.x), top: px(lay.log.y), width: px(lay.log.w), height: px(lay.log.h) });
+  place($('count'), { left: px(lay.count.x), top: px(lay.count.y), fontSize: px(lay.count.font) });
+  const a = lay.action;
+  place($('action'), { left: px(a.x), top: px(a.y), width: px(a.w), height: px(a.h) });
+  place($('deck'), { position: 'absolute', left: 0, top: 0, width: '110px', height: '160px', transformOrigin: '0 0', transform: `translate(${lay.deck.x}px, ${lay.deck.y}px) scale(${lay.deck.s})` });
+  if (game) render();
+}
+addEventListener('resize', relayout);
+
+// ---------- cards ----------
+const txt = (s, x, y, size, fill, extra = '') => `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}" text-anchor="middle" dominant-baseline="central" ${extra}>${s}</text>`;
+const backSvg = `<svg class="back" viewBox="0 0 110 160"><rect width="110" height="160" rx="9" fill="#fff"/><rect x="6" y="6" width="98" height="148" rx="6" fill="#841620"/>
+  <rect x="6" y="6" width="98" height="148" rx="6" fill="url(#lattice)"/><circle cx="55" cy="80" r="30" fill="#640e18" stroke="#e0ba6e" stroke-width="2"/>${txt('♣︎', 55, 80, 38, '#e0ba6e')}</svg>`;
+function faceSvg(c) {
+  const ink = C.isRed(c) ? '#be1822' : '#19191e', suit = C.suitText(c) + '︎';
+  const corner = txt(C.rankText(c), 16, 21, c.rank === 10 ? 21 : 25, ink, 'font-weight="bold" font-family="Georgia, serif"') + txt(suit, 16, 46, 23, ink);
+  let body = '';
+  if (c.rank > 10) {
+    body = `<rect x="30" y="25" width="50" height="110" rx="5" fill="#f6e4ae" stroke="${ink}" stroke-width="1.5"/>` +
+      txt({ 13: '♚', 12: '♛', 11: '♞' }[c.rank] + '︎', 55, 62, 44, ink) + txt(suit, 55, 110, 40, ink);
+  } else if (c.rank === 1) body = txt(suit, 55, 80, 72, ink);
+  else {
+    const l = 39, m = 55, r = 71;
+    const pips = {
+      2: [[m,40],[m,120]], 3: [[m,38],[m,80],[m,122]], 4: [[l,40],[r,40],[l,120],[r,120]], 5: [[l,40],[r,40],[m,80],[l,120],[r,120]],
+      6: [[l,40],[r,40],[l,80],[r,80],[l,120],[r,120]], 7: [[l,40],[r,40],[m,60],[l,80],[r,80],[l,120],[r,120]],
+      8: [[l,40],[r,40],[m,60],[l,80],[r,80],[m,100],[l,120],[r,120]],
+      9: [[l,34],[r,34],[l,65],[r,65],[m,80],[l,95],[r,95],[l,126],[r,126]],
+      10: [[l,34],[r,34],[m,50],[l,65],[r,65],[l,95],[r,95],[m,110],[l,126],[r,126]],
+    }[c.rank];
+    body = pips.map(([x, y]) => txt(suit, x, y, 32, ink)).join('');
+  }
+  return `<svg class="face" viewBox="0 0 110 160"><rect x=".5" y=".5" width="109" height="159" rx="9" fill="#fdfbf4" stroke="#999"/>${corner}<g transform="rotate(180 55 80)">${corner}</g>${body}</svg>`;
+}
+document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="position:absolute"><defs><pattern id="lattice" width="13" height="13" patternUnits="userSpaceOnUse">
+  <path d="M0 0L13 13M13 0L0 13" stroke="#ffdc96" stroke-opacity=".25"/></pattern></defs></svg>`);
+$('deck').innerHTML = [8, 6, 4, 2, 0].map(o => `<div class="card" style="transition:none;transform:translate(${o}px,${o}px)"><div class="in">${backSvg}</div></div>`).join('');
+
+const views = new Map();
+function clearCards() { views.clear(); $('cards').innerHTML = ''; }
+
+// ---------- board ----------
+function hole(score, p) {
+  const lane = p === 0 ? -15 : 15;
+  if (score <= 0) return [75 + lane, 858];
+  if (score >= 121) return [235, 38];
+  const col = Math.floor((score - 1) / 40);
+  let i = (score - 1) % 40;
+  if (col === 1) i = 39 - i;
+  return [75 + col * 80 + lane, 822 - i * 17.8 - Math.floor(i / 5) * 8];
+}
+function buildBoard() {
+  let s = `<svg width="318" height="910" viewBox="0 0 318 910"><defs><linearGradient id="wood" x2=".35" y2="1"><stop stop-color="#c49458"/><stop offset="1" stop-color="#8b5c2b"/></linearGradient></defs>
+    <rect x="7" y="9" width="310" height="900" rx="28" fill="#000" opacity=".35"/><rect x="2" y="2" width="306" height="896" rx="28" fill="url(#wood)" stroke="#4a2b10" stroke-width="4"/>`;
+  for (let p = 0; p < 2; p++)
+    for (let n = 0; n <= 121; n++) { const [x, y] = hole(n, p); s += `<circle cx="${x}" cy="${y}" r="${n === 121 ? 9 : 4.3}" fill="#341c08"/>`; }
+  const label = (t, x, y, size) => txt(t, x, y, size, '#4a2b10', 'font-weight="bold" font-family="Georgia, serif"');
+  for (let n = 10; n <= 120; n += 10) { const [x, y] = hole(n, 0); s += label(n, x + 15, y, 10.5); }
+  s += label(121, 235, 16, 13) + label('START', 75, 882, 12);
+  for (let p = 0; p < 2; p++) for (let k = 0; k < 2; k++)
+    s += `<circle id="peg${p}${k}" r="9.5" fill="${p ? '#d62d2d' : '#246edc'}" stroke="#000" stroke-width=".8"/>`;
+  $('board').innerHTML = s + '</svg>';
+}
+const pegs = [0, 1].map(() => ({ lead: 0, value: [0, 0], shown: [0, 0], anim: [null, null] }));
+function movePeg(p, k, to) {
+  const g = pegs[p];
+  g.value[k] = to;
+  g.anim[k] = { from: g.shown[k], to, t0: performance.now() };
+}
+function updateBoard(score) {
+  pegs.forEach((g, p) => {
+    const front = g.value[g.lead];
+    if (score[p] > front) { g.lead = 1 - g.lead; movePeg(p, g.lead, score[p]); }
+    else if (score[p] < front) { g.lead = 0; movePeg(p, 0, 0); movePeg(p, 1, 0); }
+  });
+}
+function drawPegs(now) {
+  pegs.forEach((g, p) => {
+    for (let k = 0; k < 2; k++) {
+      const a = g.anim[k];
+      if (a) {
+        const t = Math.min(1, (now - a.t0) / 750);
+        g.shown[k] = a.from + (a.to - a.from) * (.5 - Math.cos(Math.PI * t) / 2);
+        if (t === 1) g.anim[k] = null;
+      }
+      const n = Math.floor(g.shown[k]), f = g.shown[k] - n, A = hole(n, p), B = hole(n + 1, p);
+      const spare = k !== g.lead && g.value[0] === 0 && g.value[1] === 0 ? -17 : 0;
+      const el = $(`peg${p}${k}`);
+      el.setAttribute('cx', A[0] + (B[0] - A[0]) * f);
+      el.setAttribute('cy', A[1] + (B[1] - A[1]) * f + spare);
+    }
+  });
+  requestAnimationFrame(drawPegs);
+}
+
+// ---------- game loop ----------
+let game = null, gen = 0, input = null, heard = 0;
+const selected = new Set();
+const auto = new URLSearchParams(location.search).has('auto');
+class Cancelled extends Error {}
+
+function logLine(s) {
+  for (const id of ['log', 'sheetLog']) {
+    const d = document.createElement('div');
+    d.textContent = s;
+    $(id).append(d);
+    $(id).scrollTop = 1e9;
+  }
+}
+function prompt_(text, button, enabled = true) {
+  $('message').textContent = text;
+  const a = $('action');
+  a.style.visibility = button ? 'visible' : 'hidden';
+  a.textContent = button ?? '';
+  a.disabled = !enabled;
+}
+function wait(my) {
+  return new Promise((ok, no) => { input = v => { input = null; my === gen ? ok(v) : no(new Cancelled()); }; });
+}
+const sleep = (ms, my) => new Promise((ok, no) => setTimeout(() => my === gen ? ok() : no(new Cancelled()), ms));
+$('action').addEventListener('click', () => input?.(null));
+
+function render() {
+  const g = game;
+  if (g.score[0] + g.score[1] > heard) {
+    heard = g.score[0] + g.score[1];
+    if (g.phase === 'gameover') sfx(g.winner === YOU ? 'win' : 'lose', 500); else sfx('peg', 350);
+  }
+  updateBoard(g.score);
+  $('youScore').textContent = `You: ${g.score[YOU]}` + (g.dealer === YOU ? '  (D)' : '');
+  $('cpuScore').textContent = `Computer: ${g.score[CPU]}` + (g.dealer === CPU ? '  (D)' : '');
+  const showing = ['show', 'dealover'].includes(g.phase) || (g.phase === 'gameover' && g.showLines.length > 0);
+  const pegging = ['pegging', 'sequenceover'].includes(g.phase);
+  $('count').textContent = pegging ? `Count: ${g.count}` : '';
+  $('deck').style.display = showing && lay === LAYOUTS.tall ? 'none' : 'block';
+
+  const bd = $('breakdown');
+  bd.style.display = showing ? 'block' : 'none';
+  bd.textContent = '';
+  if (showing) {
+    const h = document.createElement('h3');
+    h.style.fontSize = px(lay.breakdown.title);
+    h.textContent = `${g.showStep === 2 ? 'Crib' : 'Hand'}: ${C.total(g.showLines)} points`;
+    bd.append(h);
+    for (const l of g.showLines) {
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.innerHTML = '<span></span><span></span>';
+      row.children[0].textContent = l.text.replace(/([♣♦♥♠])/g, '$1︎');
+      row.children[1].textContent = l.points;
+      bd.append(row);
+    }
+  }
+
+  const crib = lay.crib[g.dealer], label = $('cribLabel');
+  label.textContent = lay === LAYOUTS.wide && !(showing && g.showStep === 2) ? (g.dealer === YOU ? 'Your crib' : "Computer's crib") : '';
+  place(label, { left: px(crib.lx), top: px(crib.ly), width: '140px' });
+
+  const live = new Set();
+  let z = 1;
+  const put = (c, x, y, s, up, dim = false) => {
+    live.add(c);
+    let v = views.get(c);
+    if (!v) {
+      v = document.createElement('div');
+      v.className = 'card';
+      v.dataset.card = C.show(c);
+      v.innerHTML = `<div class="in">${backSvg}${faceSvg(c)}</div>`;
+      v.style.transform = `translate(${lay.deck.x}px, ${lay.deck.y}px) scale(${lay.deck.s})`;
+      v.addEventListener('click', () => { if (game.hands[YOU].includes(c)) input?.(c); });
+      $('cards').append(v);
+      views.set(c, v);
+      v.getBoundingClientRect();
+    }
+    v.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
+    v.style.zIndex = z++;
+    v.classList.toggle('up', up);
+    v.classList.toggle('dim', dim);
+    v.classList.toggle('mine', g.hands[YOU].includes(c) && !dim);
+  };
+
+  const counted = showing ? (g.showStep === 2 ? g.crib : g.kept[g.showOwner]) : null;
+  if (counted !== g.crib) g.crib.forEach((c, i) => put(c, crib.x + i * 5 * crib.s, crib.y + i * 2 * crib.s, crib.s, false));
+  for (const p of [0, 1]) {
+    const L = lay.hand[p], after = g.phase === 'peggingdone' || showing;
+    const hand = after ? g.kept[p] : g.hands[p];
+    if (hand !== counted) {
+      const start = L.cx - ((hand.length - 1) * L.step + 110 * L.s) / 2;
+      hand.forEach((c, i) => {
+        const lift = p === YOU && selected.has(c) ? -20 : 0;
+        const blocked = p === YOU && g.phase === 'pegging' && g.turn === YOU && C.value(c) + g.count > 31;
+        put(c, start + i * L.step, L.y + lift, L.s, p === YOU || after, blocked);
+      });
+    }
+    if (pegging) {
+      const P = lay.played[p];
+      g.played[p].forEach((c, i) => put(c, P.x + i * P.step, P.y, P.s, true, !g.pile.includes(c)));
+    }
+  }
+  counted?.forEach((c, i) => put(c, lay.show.x + i * lay.show.step, lay.show.y, lay.show.s, true));
+  if (g.starter) { const S = showing ? lay.showStarter : lay.starter; put(g.starter, S.x, S.y, S.s, true); }
+  for (const [c, v] of views) if (!live.has(c)) { v.remove(); views.delete(c); }
+}
+
+async function run(my) {
+  const g = game;
+  const press = async () => { if (auto) return sleep(60, my); while (await wait(my) !== null); };
+  const showTitle = () => g.showStep === 2 ? (g.dealer === YOU ? 'Counting your crib.' : "Counting the computer's crib.")
+    : (g.showOwner === YOU ? 'Counting your hand.' : "Counting the computer's hand.");
+  for (;;) {
+    if (my !== gen) return;
+    render();
+    switch (g.phase) {
+      case 'discard': {
+        selected.clear(); hush(); sfx('deal');
+        if (auto) C.chooseDiscard(g.hands[YOU], g.dealer === YOU).forEach(c => selected.add(c));
+        for (;;) {
+          prompt_(`Pick two cards for ${g.dealer === CPU ? "the computer's" : 'your'} crib.`, 'Send to crib', selected.size === 2);
+          render();
+          if (auto) { await sleep(60, my); break; }
+          const c = await wait(my);
+          if (c) { if (!selected.delete(c) && selected.size < 2) selected.add(c); sfx('select'); }
+          else if (selected.size === 2) break;
+        }
+        const mine = [...selected];
+        selected.clear();
+        const theirs = C.chooseDiscard(g.hands[CPU], g.dealer === CPU);
+        g.discard(YOU, ...mine); g.discard(CPU, ...theirs);
+        sfx('play');
+        break;
+      }
+      case 'cut':
+        prompt_('Cut for the starter card.', 'Cut the deck');
+        await press();
+        g.cut(); sfx('flip');
+        break;
+      case 'pegging':
+        if (g.turn === CPU) {
+          prompt_("Computer's turn...", null);
+          await sleep(auto ? 40 : 1100, my);
+          if (g.canPlay(CPU)) { g.play(C.choosePlay(g)); sfx('play'); }
+          else {
+            g.sayGo(); sfx('go'); sfx('go2', 230);
+            prompt_('Computer says "Go."', null);
+            await sleep(auto ? 40 : 1200, my);
+          }
+        } else if (g.canPlay(YOU)) {
+          prompt_('Your turn. Pick a card to play.', null);
+          let c;
+          if (auto) { await sleep(60, my); c = C.choosePlay(g); }
+          else do c = await wait(my); while (!c || !g.hands[YOU].includes(c) || C.value(c) + g.count > 31);
+          g.play(c); sfx('play');
+        } else {
+          prompt_(g.hands[YOU].length ? "You can't play without going over 31." : "You're out of cards.", 'Say "Go"');
+          await press();
+          g.sayGo(); sfx('go'); sfx('go2', 230);
+        }
+        break;
+      case 'sequenceover': {
+        const last = g.hands[0].length + g.hands[1].length === 0;
+        prompt_(g.count === 31 ? 'Thirty-one for 2!' : `${g.turn === YOU ? 'You get' : 'Computer gets'} 1 for ${last ? 'last card' : 'the go'}.`, 'Continue');
+        await press();
+        g.nextSequence();
+        break;
+      }
+      case 'peggingdone':
+        prompt_('Pegging is done. Time to count.', 'Count hands');
+        await press();
+        g.advance();
+        break;
+      case 'show':
+        prompt_(showTitle(), 'Continue');
+        await press();
+        g.advance();
+        break;
+      case 'dealover':
+        prompt_(showTitle(), 'Next deal');
+        await press();
+        g.advance();
+        clearCards();
+        break;
+      case 'gameover':
+        prompt_(g.winner === YOU ? 'You win!' : 'Computer wins.', 'Play again');
+        while (await wait(my) !== null);
+        return start();
+    }
+  }
+}
+
+function start() {
+  gen++;
+  input = null; heard = 0;
+  hush(); clearCards(); selected.clear();
+  $('log').textContent = ''; $('sheetLog').textContent = '';
+  game = new C.Game({ log: logLine, call: say });
+  logLine(game.dealer === YOU ? 'You deal first.' : 'Computer deals first.');
+  run(gen).catch(e => { if (!(e instanceof Cancelled)) throw e; });
+}
+
+// ---------- menu ----------
+function labels() {
+  $('voiceBtn').textContent = 'Voice: ' + (prefs.voice ? 'on' : 'off');
+  $('soundBtn').textContent = 'Sound effects: ' + (prefs.sound ? 'on' : 'off');
+}
+let confirmNew = false;
+function closeMenu() { $('menu').hidden = true; confirmNew = false; $('newGame').textContent = 'New game'; }
+$('menuBtn').onclick = () => { $('menu').hidden = false; $('sheetLog').scrollTop = 1e9; };
+$('closeMenu').onclick = closeMenu;
+$('menu').onclick = e => { if (e.target === $('menu')) closeMenu(); };
+$('newGame').onclick = () => {
+  if (game && game.phase !== 'gameover' && !confirmNew) { confirmNew = true; $('newGame').textContent = 'Tap again to abandon this game'; return; }
+  closeMenu(); start();
+};
+$('voiceBtn').onclick = () => { prefs.voice = !prefs.voice; save('voice', prefs.voice); if (!prefs.voice) hush(); labels(); };
+$('soundBtn').onclick = () => { prefs.sound = !prefs.sound; save('sound', prefs.sound); labels(); unlockAudio(); sfx('select'); };
+$('volume').value = prefs.volume;
+$('volume').oninput = e => { prefs.volume = +e.target.value; save('volume', prefs.volume); if (gain) gain.gain.value = prefs.volume; };
+labels();
+
+buildBoard();
+relayout();
+requestAnimationFrame(drawPegs);
+$('startBtn').onclick = () => { unlockAudio(); $('start').hidden = true; start(); };
