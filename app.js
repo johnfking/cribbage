@@ -1,4 +1,5 @@
 import * as C from './core.js';
+import { DECKS, BOARDS, AVATARS, avatarSvg, deckVars, boardVars } from './looks.js';
 const { YOU, CPU } = C;
 const $ = id => document.getElementById(id);
 
@@ -70,9 +71,9 @@ async function say(who, keys, replace) {
 const LAYOUTS = {
   wide: {
     w: 1500, h: 940, board: { x: 20, y: 20, s: 1, turn: false },
-    scores: { x: 1205, y: 58, w: 275, font: 27, pad: '10px 14px' },
-    message: { x: 1207, y: 165, w: 273, font: 21, align: 'left' },
-    breakdown: { x: 1207, y: 255, w: 273, h: 255, font: 15, title: 19 },
+    scores: { x: 1205, y: 58, w: 275, font: 28, pad: '10px 14px', av: 58 },
+    message: { x: 1207, y: 218, w: 273, font: 21, align: 'left' },
+    breakdown: { x: 1207, y: 285, w: 273, h: 228, font: 15, title: 19 },
     log: { x: 1205, y: 520, w: 275, h: 400 },
     deck: { x: 367, y: 382, s: 1 }, starter: { x: 510, y: 390, s: 1 }, showStarter: { x: 510, y: 390, s: 1 },
     hand: [{ cx: 705, y: 750, step: 116, s: 1 }, { cx: 705, y: 30, step: 116, s: 1 }],
@@ -83,7 +84,7 @@ const LAYOUTS = {
   },
   tall: {
     w: 640, h: 1110, board: { x: 10, y: 56, s: 620 / 900, turn: true },
-    scores: { x: 10, y: 4, w: 560, font: 23, pad: '9px 14px', row: true },
+    scores: { x: 10, y: 4, w: 560, font: 23, pad: '5px 14px', row: true, av: 42 },
     message: { x: 10, y: 275, w: 620, font: 22, align: 'center' },
     breakdown: { x: 24, y: 642, w: 592, h: 184, font: 18, title: 21 },
     log: null,
@@ -109,7 +110,8 @@ function relayout() {
   document.querySelectorAll('#board text').forEach(t => t.setAttribute('transform', b.turn ? `rotate(-90 ${t.getAttribute('x')} ${t.getAttribute('y')})` : ''));
   const sc = lay.scores;
   place($('scores'), { left: px(sc.x), top: px(sc.y), width: px(sc.w), fontSize: px(sc.font), padding: sc.pad,
-    display: sc.row ? 'flex' : 'block', justifyContent: 'space-between' });
+    display: 'flex', flexDirection: sc.row ? 'row' : 'column', gap: '6px', justifyContent: 'space-between' });
+  for (const id of ['cpuAv', 'youAv']) place($(id), { width: px(sc.av), height: px(sc.av) });
   const m = lay.message;
   place($('message'), { left: px(m.x), top: px(m.y), width: px(m.w), fontSize: px(m.font), textAlign: m.align });
   const d = lay.breakdown;
@@ -125,15 +127,15 @@ function relayout() {
 addEventListener('resize', relayout);
 
 // ---------- cards ----------
-const txt = (s, x, y, size, fill, extra = '') => `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}" text-anchor="middle" dominant-baseline="central" ${extra}>${s}</text>`;
-const backSvg = `<svg class="back" viewBox="0 0 110 160"><rect width="110" height="160" rx="9" fill="#fff"/><rect x="6" y="6" width="98" height="148" rx="6" fill="#841620"/>
-  <rect x="6" y="6" width="98" height="148" rx="6" fill="url(#lattice)"/><circle cx="55" cy="80" r="30" fill="#640e18" stroke="#e0ba6e" stroke-width="2"/>${txt('♣︎', 55, 80, 38, '#e0ba6e')}</svg>`;
+const txt = (s, x, y, size, fill, extra = '') => `<text x="${x}" y="${y}" font-size="${size}" style="fill:${fill}" text-anchor="middle" dominant-baseline="central" ${extra}>${s}</text>`;
+const backSvg = `<svg class="back" viewBox="0 0 110 160"><rect width="110" height="160" rx="9" style="fill:var(--back-edge)"/><rect x="6" y="6" width="98" height="148" rx="6" style="fill:var(--back)"/>
+  <rect x="6" y="6" width="98" height="148" rx="6" fill="url(#lattice)"/><circle cx="55" cy="80" r="30" style="fill:var(--back-in);stroke:var(--back-ring)" stroke-width="2"/>${txt('♣︎', 55, 80, 38, 'var(--back-ring)')}</svg>`;
 function faceSvg(c) {
-  const ink = C.isRed(c) ? '#be1822' : '#19191e', suit = C.suitText(c) + '︎';
+  const ink = `var(--k-${c.suit})`, suit = C.suitText(c) + '︎';
   const corner = txt(C.rankText(c), 16, 21, c.rank === 10 ? 21 : 25, ink, 'font-weight="bold" font-family="Georgia, serif"') + txt(suit, 16, 46, 23, ink);
   let body = '';
   if (c.rank > 10) {
-    body = `<rect x="30" y="25" width="50" height="110" rx="5" fill="#f6e4ae" stroke="${ink}" stroke-width="1.5"/>` +
+    body = `<rect x="30" y="25" width="50" height="110" rx="5" style="fill:var(--court);stroke:${ink}" stroke-width="1.5"/>` +
       txt({ 13: '♚', 12: '♛', 11: '♞' }[c.rank] + '︎', 55, 62, 44, ink) + txt(suit, 55, 110, 40, ink);
   } else if (c.rank === 1) body = txt(suit, 55, 80, 72, ink);
   else {
@@ -147,10 +149,11 @@ function faceSvg(c) {
     }[c.rank];
     body = pips.map(([x, y]) => txt(suit, x, y, 32, ink)).join('');
   }
-  return `<svg class="face" viewBox="0 0 110 160"><rect x=".5" y=".5" width="109" height="159" rx="9" fill="#fdfbf4" stroke="#999"/>${corner}<g transform="rotate(180 55 80)">${corner}</g>${body}</svg>`;
+  return `<svg class="face" viewBox="0 0 110 160"><rect x=".5" y=".5" width="109" height="159" rx="9" style="fill:var(--paper);stroke:var(--edge)"/>${corner}<g transform="rotate(180 55 80)">${corner}</g>${body}</svg>`;
 }
-document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="position:absolute"><defs><pattern id="lattice" width="13" height="13" patternUnits="userSpaceOnUse">
-  <path d="M0 0L13 13M13 0L0 13" stroke="#ffdc96" stroke-opacity=".25"/></pattern></defs></svg>`);
+const latticeSvg = () => `<svg id="latticeDefs" width="0" height="0" style="position:absolute"><defs><pattern id="lattice" width="13" height="13" patternUnits="userSpaceOnUse">
+  <path d="M0 0L13 13M13 0L0 13" style="stroke:var(--back-line)" stroke-opacity=".25"/></pattern></defs></svg>`;
+document.body.insertAdjacentHTML('beforeend', latticeSvg());
 $('deck').innerHTML = [8, 6, 4, 2, 0].map(o => `<div class="card" style="transition:none;transform:translate(${o}px,${o}px)"><div class="in">${backSvg}</div></div>`).join('');
 
 const views = new Map();
@@ -167,11 +170,11 @@ function hole(score, p) {
   return [75 + col * 80 + lane, 822 - i * 17.8 - Math.floor(i / 5) * 8];
 }
 function buildBoard() {
-  let s = `<svg width="318" height="910" viewBox="0 0 318 910"><defs><linearGradient id="wood" x2=".35" y2="1"><stop stop-color="#c49458"/><stop offset="1" stop-color="#8b5c2b"/></linearGradient></defs>
-    <rect x="7" y="9" width="310" height="900" rx="28" fill="#000" opacity=".35"/><rect x="2" y="2" width="306" height="896" rx="28" fill="url(#wood)" stroke="#4a2b10" stroke-width="4"/>`;
+  let s = `<svg width="318" height="910" viewBox="0 0 318 910"><defs><linearGradient id="wood" x2=".35" y2="1"><stop style="stop-color:var(--wood-a)"/><stop offset="1" style="stop-color:var(--wood-b)"/></linearGradient></defs>
+    <rect x="7" y="9" width="310" height="900" rx="28" fill="#000" opacity=".35"/><rect x="2" y="2" width="306" height="896" rx="28" fill="url(#wood)" style="stroke:var(--b-edge)" stroke-width="4"/>`;
   for (let p = 0; p < 2; p++)
-    for (let n = 0; n <= 121; n++) { const [x, y] = hole(n, p); s += `<circle cx="${x}" cy="${y}" r="${n === 121 ? 9 : 4.3}" fill="#341c08"/>`; }
-  const label = (t, x, y, size) => txt(t, x, y, size, '#4a2b10', 'font-weight="bold" font-family="Georgia, serif"');
+    for (let n = 0; n <= 121; n++) { const [x, y] = hole(n, p); s += `<circle cx="${x}" cy="${y}" r="${n === 121 ? 9 : 4.3}" style="fill:var(--hole)"/>`; }
+  const label = (t, x, y, size) => txt(t, x, y, size, 'var(--b-label)', 'font-weight="bold" font-family="Georgia, serif"');
   for (let n = 10; n <= 120; n += 10) { const [x, y] = hole(n, 0); s += label(n, x + 15, y, 10.5); }
   s += label(121, 235, 16, 13) + label('START', 75, 882, 12);
   for (let p = 0; p < 2; p++) for (let k = 0; k < 2; k++)
@@ -237,6 +240,84 @@ function wait(my) {
 const sleep = (ms, my) => new Promise((ok, no) => setTimeout(() => my === gen ? ok() : no(new Cancelled()), ms));
 $('action').addEventListener('click', () => input?.(null));
 
+// ---------- looks: avatars, deck, board ----------
+const looks = { you: load('avYou', 'fox'), cpu: load('avCpu', 'robot'), deck: load('deck', 'classic'), board: load('board', 'walnut') };
+for (const k of ['you', 'cpu']) if (!AVATARS[looks[k]]) looks[k] = k === 'you' ? 'fox' : 'robot';
+if (!DECKS[looks.deck]) looks.deck = 'classic';
+if (!BOARDS[looks.board]) looks.board = 'walnut';
+const mood = { [YOU]: 'neutral', [CPU]: 'neutral' }, moodTimer = {}, seen = [0, 0];
+let moodOver = false;
+function drawAvatars() {
+  $('youAv').innerHTML = avatarSvg(looks.you, mood[YOU]);
+  $('cpuAv').innerHTML = avatarSvg(looks.cpu, mood[CPU]);
+}
+function setMood(p, m, ms) {
+  clearTimeout(moodTimer[p]);
+  mood[p] = m;
+  if (ms) moodTimer[p] = setTimeout(() => { mood[p] = 'neutral'; drawAvatars(); }, ms);
+  drawAvatars();
+}
+function resetMoods() {
+  seen[0] = seen[1] = 0; moodOver = false;
+  setMood(YOU, 'neutral'); setMood(CPU, 'neutral');
+}
+// Big counts make the scorer happy (and the other player sad); the winner and loser keep their faces at the end.
+function react(g) {
+  if (g.phase === 'gameover') {
+    if (!moodOver) { moodOver = true; setMood(g.winner, 'happy'); setMood(1 - g.winner, 'sad'); }
+    return;
+  }
+  for (const p of [YOU, CPU]) {
+    const d = g.score[p] - seen[p];
+    if (d >= 6) setMood(p, 'happy', 5000);
+    if (d >= 12) setMood(1 - p, 'sad', 5000);
+    seen[p] = g.score[p];
+  }
+}
+function setVars(css) {
+  for (const decl of css.split(';').filter(Boolean)) {
+    const i = decl.indexOf(':');
+    document.documentElement.style.setProperty(decl.slice(0, i), decl.slice(i + 1));
+  }
+}
+function applyDeck() {
+  setVars(deckVars(looks.deck));
+  $('latticeDefs')?.remove(); // Safari won't repaint a pattern when only a variable changed, so build it again
+  document.body.insertAdjacentHTML('beforeend', latticeSvg());
+}
+function applyBoard() {
+  setVars(boardVars(looks.board));
+  buildBoard();
+  relayout();
+}
+
+// The picker: tiles for each choice, shown in the real colours.
+const tile = (kind, id, name, pic, style = '') =>
+  `<button class="tile${looks[kind] === id ? ' on' : ''}" data-k="${kind}" data-v="${id}"><div class="pic ${kind === 'you' || kind === 'cpu' ? 'sq' : ''}" style="${style}">${pic}</div>${name}</button>`;
+function buildLooks() {
+  const av = k => Object.entries(AVATARS).map(([id, a]) => tile(k, id, a.name, avatarSvg(id))).join('');
+  const sample = [{ rank: 5, suit: 1 }, { rank: 12, suit: 2 }];
+  const decks = Object.entries(DECKS).map(([id, d]) => tile('deck', id, d.name,
+    `<div class="mini">${faceSvg(sample[0])}</div><div class="mini">${faceSvg(sample[1])}</div><div class="mini">${backSvg}</div>`, deckVars(id))).join('');
+  const boards = Object.entries(BOARDS).map(([id, b]) => tile('board', id, b.name,
+    `<div class="bd" style="background:linear-gradient(160deg,${b.a},${b.b});border-color:${b.edge}"></div>`)).join('');
+  $('looksBody').innerHTML = `<h3>Your avatar</h3><div class="tiles">${av('you')}</div><h3>Computer's avatar</h3><div class="tiles">${av('cpu')}</div>` +
+    `<h3>Cards</h3><div class="tiles">${decks}</div><h3>Board</h3><div class="tiles">${boards}</div>`;
+}
+$('looksBody').onclick = e => {
+  const t = e.target.closest('.tile');
+  if (!t) return;
+  const { k, v } = t.dataset;
+  looks[k] = v;
+  saveLooks();
+  if (k === 'deck') applyDeck(); else if (k === 'board') applyBoard();
+  drawAvatars(); buildLooks();
+};
+$('looksBtn').onclick = () => { $('menu').hidden = true; buildLooks(); $('looks').hidden = false; };
+$('closeLooks').onclick = () => { $('looks').hidden = true; };
+$('looks').onclick = e => { if (e.target === $('looks')) $('looks').hidden = true; };
+function saveLooks() { save('avYou', looks.you); save('avCpu', looks.cpu); save('deck', looks.deck); save('board', looks.board); }
+
 function render() {
   const g = game;
   if (g.score[0] + g.score[1] > heard) {
@@ -244,8 +325,9 @@ function render() {
     if (g.phase === 'gameover') sfx(g.winner === YOU ? 'win' : 'lose', 500); else sfx('peg', 350);
   }
   updateBoard(g.score);
-  $('youScore').textContent = `You: ${g.score[YOU]}` + (g.dealer === YOU ? '  (D)' : '');
-  $('cpuScore').textContent = `Computer: ${g.score[CPU]}` + (g.dealer === CPU ? '  (D)' : '');
+  $('youScore').innerHTML = `<small>You</small>${g.score[YOU]}` + (g.dealer === YOU ? ' <small style="display:inline">dealer</small>' : '');
+  $('cpuScore').innerHTML = `<small>Computer</small>${g.score[CPU]}` + (g.dealer === CPU ? ' <small style="display:inline">dealer</small>' : '');
+  react(g);
   const showing = ['show', 'dealover'].includes(g.phase) || (g.phase === 'gameover' && g.showLines.length > 0);
   const pegging = ['pegging', 'sequenceover'].includes(g.phase);
   $('count').textContent = pegging ? `Count: ${g.count}` : '';
@@ -412,7 +494,7 @@ async function run(my) {
 function start() {
   gen++;
   input = null; heard = 0;
-  hush(); clearCards(); selected.clear();
+  hush(); clearCards(); selected.clear(); resetMoods();
   $('log').textContent = ''; $('sheetLog').textContent = '';
   game = new C.Game({ log: logLine, call: say });
   logLine(game.dealer === YOU ? 'You deal first.' : 'Computer deals first.');
@@ -450,7 +532,8 @@ $('volume').value = prefs.volume;
 $('volume').oninput = e => { prefs.volume = +e.target.value; save('volume', prefs.volume); if (gain) gain.gain.value = prefs.volume; };
 labels();
 
-buildBoard();
-relayout();
+applyDeck();
+applyBoard();
+drawAvatars();
 requestAnimationFrame(drawPegs);
 $('startBtn').onclick = () => { unlockAudio(); $('start').hidden = true; start(); };
