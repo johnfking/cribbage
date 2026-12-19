@@ -1,11 +1,19 @@
 import * as C from './core.js';
+import { BOARDS, BOARD_ORDER } from './boards.js';
+import { AVATARS, AVATAR_ORDER } from './avatars.js';
 const { YOU, CPU } = C;
 const $ = id => document.getElementById(id);
 
 // ---------- settings + audio ----------
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem('crib.' + k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem('crib.' + k, JSON.stringify(v)); } catch {} };
-const prefs = { voice: load('voice', true), sound: load('sound', true), volume: load('volume', .7) };
+const prefs = { voice: load('voice', true), sound: load('sound', true), volume: load('volume', .7),
+  board: load('board', 'trio'), avatars: [load('avatarYou', 'captain'), load('avatarCpu', 'cat')] };
+const q = new URLSearchParams(location.search);   // ?board=trio&av=lady,coon : try a look without saving it
+if (q.get('board')) prefs.board = q.get('board');
+if (q.get('av')) prefs.avatars = q.get('av').split(',');
+if (!BOARDS[prefs.board]) prefs.board = 'trio';
+prefs.avatars = prefs.avatars.map((a, i) => AVATARS[a] ? a : ['captain', 'cat'][i]);
 
 let ctx = null, gain = null;
 const buffers = new Map();
@@ -69,7 +77,7 @@ async function say(who, keys, replace) {
 // ---------- layouts ----------
 const LAYOUTS = {
   wide: {
-    w: 1500, h: 940, board: { x: 20, y: 20, s: 1, turn: false },
+    w: 1500, h: 940, tall: false,
     scores: { x: 1205, y: 58, w: 275, font: 27, pad: '10px 14px' },
     message: { x: 1207, y: 165, w: 273, font: 21, align: 'left' },
     breakdown: { x: 1207, y: 255, w: 273, h: 255, font: 15, title: 19 },
@@ -82,7 +90,7 @@ const LAYOUTS = {
     count: { x: 720, y: 425, font: 40 }, action: { x: 590, y: 683, w: 230, h: 44 },
   },
   tall: {
-    w: 640, h: 1110, board: { x: 10, y: 56, s: 620 / 900, turn: true },
+    w: 640, h: 1110, tall: true,
     scores: { x: 10, y: 4, w: 560, font: 23, pad: '9px 14px', row: true },
     message: { x: 10, y: 275, w: 620, font: 22, align: 'center' },
     breakdown: { x: 24, y: 642, w: 592, h: 184, font: 18, title: 21 },
@@ -98,18 +106,43 @@ const LAYOUTS = {
 let lay = LAYOUTS.wide;
 function place(el, o) { Object.assign(el.style, o); }
 const px = n => n + 'px';
+let board = null;
+// Build the layout for this window and this board. Boards differ in shape, so the room above the
+// cards (tall layout) or to the left of them (wide layout) is worked out per board.
+function computeLayout(W, H) {
+  const tall = W / H < .95, fit = board.fit[tall ? 'tall' : 'wide'];
+  const rw = fit.rot ? board.h : board.w, rh = fit.rot ? board.w : board.h;
+  const s = Math.min(fit.maxW / rw, fit.maxH / rh), bw = rw * s, bh = rh * s;
+  const l = JSON.parse(JSON.stringify(tall ? LAYOUTS.tall : LAYOUTS.wide));
+  if (tall) {
+    const dy = 16 + Math.max(0, bh - 219);
+    for (const k of ['message', 'breakdown', 'deck', 'starter', 'showStarter', 'show', 'count', 'action']) l[k].y += dy;
+    l.hand.forEach(o => { o.y += dy; }); l.played.forEach(o => { o.y += dy; }); l.crib.forEach(o => { o.y += dy; });
+    l.h += dy;
+    l.scores = { x: 76, y: 12, w: 370, font: 23, pad: '9px 14px', row: true };
+    l.avatars = [{ x: 10, y: 4, size: 60 }, { x: 452, y: 4, size: 60 }];
+    l.boardPlace = { x: 10 + (620 - bw) / 2, y: 72, s, rot: fit.rot };
+  } else {
+    const dy = 124;
+    for (const k of ['scores', 'message', 'breakdown', 'log']) l[k].y += dy;
+    l.log.h -= dy;
+    l.avatars = [{ x: 1205, y: 56, size: 112 }, { x: 1368, y: 56, size: 112 }];
+    l.boardPlace = { x: 20 + (330 - bw) / 2, y: 20, s, rot: fit.rot };
+  }
+  return l;
+}
 function relayout() {
   const f = $('frame'), W = f.clientWidth, H = f.clientHeight;
-  lay = W / H < .95 ? LAYOUTS.tall : LAYOUTS.wide;
-  const top = lay === LAYOUTS.tall ? 0 : 0;
-  const s = Math.min(W / lay.w, (H - top) / lay.h);
+  lay = computeLayout(W, H);
+  const s = Math.min(W / lay.w, H / lay.h);
   place($('stage'), { width: px(lay.w), height: px(lay.h), transform: `translate(${(W - lay.w * s) / 2}px, ${(H - lay.h * s) / 2}px) scale(${s})` });
-  const b = lay.board;
-  $('board').style.transform = b.turn ? `translate(${b.x + 900 * b.s}px, ${b.y}px) scale(${b.s}) rotate(90deg)` : `translate(${b.x}px, ${b.y}px)`;
-  document.querySelectorAll('#board text').forEach(t => t.setAttribute('transform', b.turn ? `rotate(-90 ${t.getAttribute('x')} ${t.getAttribute('y')})` : ''));
+  const b = lay.boardPlace;
+  $('board').style.transform = b.rot ? `translate(${b.x + board.h * b.s}px, ${b.y}px) scale(${b.s}) rotate(90deg)` : `translate(${b.x}px, ${b.y}px) scale(${b.s})`;
+  document.querySelectorAll('#board text').forEach(t => t.setAttribute('transform', b.rot ? `rotate(-90 ${t.getAttribute('x')} ${t.getAttribute('y')})` : ''));
   const sc = lay.scores;
   place($('scores'), { left: px(sc.x), top: px(sc.y), width: px(sc.w), fontSize: px(sc.font), padding: sc.pad,
     display: sc.row ? 'flex' : 'block', justifyContent: 'space-between' });
+  ['avCpu', 'avYou'].forEach((id, i) => { const a = lay.avatars[i]; place($(id), { left: px(a.x), top: px(a.y), width: px(a.size), height: px(a.size) }); });
   const m = lay.message;
   place($('message'), { left: px(m.x), top: px(m.y), width: px(m.w), fontSize: px(m.font), textAlign: m.align });
   const d = lay.breakdown;
@@ -157,26 +190,9 @@ const views = new Map();
 function clearCards() { views.clear(); $('cards').innerHTML = ''; }
 
 // ---------- board ----------
-function hole(score, p) {
-  const lane = p === 0 ? -15 : 15;
-  if (score <= 0) return [75 + lane, 858];
-  if (score >= 121) return [235, 38];
-  const col = Math.floor((score - 1) / 40);
-  let i = (score - 1) % 40;
-  if (col === 1) i = 39 - i;
-  return [75 + col * 80 + lane, 822 - i * 17.8 - Math.floor(i / 5) * 8];
-}
 function buildBoard() {
-  let s = `<svg width="318" height="910" viewBox="0 0 318 910"><defs><linearGradient id="wood" x2=".35" y2="1"><stop stop-color="#c49458"/><stop offset="1" stop-color="#8b5c2b"/></linearGradient></defs>
-    <rect x="7" y="9" width="310" height="900" rx="28" fill="#000" opacity=".35"/><rect x="2" y="2" width="306" height="896" rx="28" fill="url(#wood)" stroke="#4a2b10" stroke-width="4"/>`;
-  for (let p = 0; p < 2; p++)
-    for (let n = 0; n <= 121; n++) { const [x, y] = hole(n, p); s += `<circle cx="${x}" cy="${y}" r="${n === 121 ? 9 : 4.3}" fill="#341c08"/>`; }
-  const label = (t, x, y, size) => txt(t, x, y, size, '#4a2b10', 'font-weight="bold" font-family="Georgia, serif"');
-  for (let n = 10; n <= 120; n += 10) { const [x, y] = hole(n, 0); s += label(n, x + 15, y, 10.5); }
-  s += label(121, 235, 16, 13) + label('START', 75, 882, 12);
-  for (let p = 0; p < 2; p++) for (let k = 0; k < 2; k++)
-    s += `<circle id="peg${p}${k}" r="9.5" fill="${p ? '#d62d2d' : '#246edc'}" stroke="#000" stroke-width=".8"/>`;
-  $('board').innerHTML = s + '</svg>';
+  board = Object.assign({ fit: BOARDS[prefs.board].fit }, BOARDS[prefs.board].make());
+  $('board').innerHTML = board.svg;
 }
 const pegs = [0, 1].map(() => ({ lead: 0, value: [0, 0], shown: [0, 0], anim: [null, null] }));
 function movePeg(p, k, to) {
@@ -200,11 +216,11 @@ function drawPegs(now) {
         g.shown[k] = a.from + (a.to - a.from) * (.5 - Math.cos(Math.PI * t) / 2);
         if (t === 1) g.anim[k] = null;
       }
-      const n = Math.floor(g.shown[k]), f = g.shown[k] - n, A = hole(n, p), B = hole(n + 1, p);
-      const spare = k !== g.lead && g.value[0] === 0 && g.value[1] === 0 ? -17 : 0;
+      const n = Math.min(121, Math.floor(g.shown[k])), f = g.shown[k] - n, A = board.pos[p][n], B = board.pos[p][Math.min(121, n + 1)];
+      const sp = k !== g.lead && g.value[0] === 0 && g.value[1] === 0 ? board.spare : [0, 0];
       const el = $(`peg${p}${k}`);
-      el.setAttribute('cx', A[0] + (B[0] - A[0]) * f);
-      el.setAttribute('cy', A[1] + (B[1] - A[1]) * f + spare);
+      el.setAttribute('cx', A[0] + (B[0] - A[0]) * f + sp[0]);
+      el.setAttribute('cy', A[1] + (B[1] - A[1]) * f + sp[1]);
     }
   });
   requestAnimationFrame(drawPegs);
@@ -237,8 +253,34 @@ function wait(my) {
 const sleep = (ms, my) => new Promise((ok, no) => setTimeout(() => my === gen ? ok() : no(new Cancelled()), ms));
 $('action').addEventListener('click', () => input?.(null));
 
+// ---------- avatars ----------
+const flash = [null, null], flashTimer = [0, 0], shownAv = ['', ''];
+let lastScore = [0, 0];
+function paintAvatars() {
+  const g = game;
+  [[YOU, 'avYou'], [CPU, 'avCpu']].forEach(([p, id]) => {
+    let m = flash[p] ?? 'neutral';
+    if (g?.phase === 'gameover') m = g.winner === p ? 'happy' : 'sad';
+    else if (g && ['show', 'dealover'].includes(g.phase) && g.showLines.length === 0 && (g.showStep === 2 ? g.dealer : g.showOwner) === p) m = 'sad';
+    const key = prefs.avatars[p] + ':' + m;
+    if (shownAv[p] !== key) { shownAv[p] = key; $(id).innerHTML = AVATARS[prefs.avatars[p]].draw(m); }
+  });
+}
+function reactToScore(g) {
+  [YOU, CPU].forEach(p => {
+    const gain = g.score[p] - lastScore[p];
+    if (gain >= 4) {
+      const hold = (q, m) => { flash[q] = m; clearTimeout(flashTimer[q]); flashTimer[q] = setTimeout(() => { flash[q] = null; paintAvatars(); }, 3500); };
+      hold(p, 'happy');
+      if (gain >= 8) hold(1 - p, 'sad');
+    }
+  });
+  lastScore = [...g.score];
+}
+
 function render() {
   const g = game;
+  reactToScore(g); paintAvatars();
   if (g.score[0] + g.score[1] > heard) {
     heard = g.score[0] + g.score[1];
     if (g.phase === 'gameover') sfx(g.winner === YOU ? 'win' : 'lose', 500); else sfx('peg', 350);
@@ -249,7 +291,7 @@ function render() {
   const showing = ['show', 'dealover'].includes(g.phase) || (g.phase === 'gameover' && g.showLines.length > 0);
   const pegging = ['pegging', 'sequenceover'].includes(g.phase);
   $('count').textContent = pegging ? `Count: ${g.count}` : '';
-  $('deck').style.display = showing && lay === LAYOUTS.tall ? 'none' : 'block';
+  $('deck').style.display = showing && lay.tall ? 'none' : 'block';
 
   const bd = $('breakdown');
   bd.style.display = showing ? 'block' : 'none';
@@ -270,7 +312,7 @@ function render() {
   }
 
   const crib = lay.crib[g.dealer], label = $('cribLabel');
-  label.textContent = lay === LAYOUTS.wide && !(showing && g.showStep === 2) ? (g.dealer === YOU ? 'Your crib' : "Computer's crib") : '';
+  label.textContent = !lay.tall && !(showing && g.showStep === 2) ? (g.dealer === YOU ? 'Your crib' : "Computer's crib") : '';
   place(label, { left: px(crib.lx), top: px(crib.ly), width: '140px' });
 
   const live = new Set();
@@ -411,7 +453,7 @@ async function run(my) {
 
 function start() {
   gen++;
-  input = null; heard = 0;
+  input = null; heard = 0; lastScore = [0, 0]; flash[0] = flash[1] = null;
   hush(); clearCards(); selected.clear();
   $('log').textContent = ''; $('sheetLog').textContent = '';
   game = new C.Game({ log: logLine, call: say });
@@ -450,7 +492,25 @@ $('volume').value = prefs.volume;
 $('volume').oninput = e => { prefs.volume = +e.target.value; save('volume', prefs.volume); if (gain) gain.gain.value = prefs.volume; };
 labels();
 
+function fillLook() {
+  [['pickYou', 0, 'you'], ['pickCpu', 1, 'cpu']].forEach(([id, p, cls]) => {
+    $(id).innerHTML = AVATAR_ORDER.map(a => `<button class="opt ${cls}${prefs.avatars[p] === a ? ' on' : ''}" data-id="${a}" aria-label="${AVATARS[a].name}">${AVATARS[a].draw('neutral')}</button>`).join('');
+    $(id).querySelectorAll('.opt').forEach(b => b.onclick = () => {
+      prefs.avatars[p] = b.dataset.id; save(p ? 'avatarCpu' : 'avatarYou', b.dataset.id); fillLook(); paintAvatars();
+    });
+  });
+  $('pickBoard').innerHTML = BOARD_ORDER.map(b => `<button class="opt${prefs.board === b ? ' on' : ''}" data-id="${b}">${BOARDS[b].name}</button>`).join('');
+  $('pickBoard').querySelectorAll('.opt').forEach(b => b.onclick = () => {
+    prefs.board = b.dataset.id; save('board', prefs.board); buildBoard(); relayout(); fillLook();
+  });
+}
+$('lookBtn').onclick = () => { closeMenu(); fillLook(); $('look').hidden = false; };
+$('closeLook').onclick = () => { $('look').hidden = true; };
+$('look').onclick = e => { if (e.target === $('look')) $('look').hidden = true; };
+
 buildBoard();
+paintAvatars();
 relayout();
 requestAnimationFrame(drawPegs);
 $('startBtn').onclick = () => { unlockAudio(); $('start').hidden = true; start(); };
+if (new URLSearchParams(location.search).has('go')) $('startBtn').click();   // test hook: skip the title screen

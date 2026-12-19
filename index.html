@@ -50,6 +50,17 @@
   #log, #sheetLog { overflow-y: auto; touch-action: pan-y; background: rgba(0,0,0,.28); font: 13px system-ui, sans-serif; color: #dcdcdc; padding: 6px; }
   #log { position: absolute; }
   #log div, #sheetLog div { padding: 2px 0; white-space: pre; }
+  .av { position: absolute; border-radius: 16px; overflow: hidden; border: 3px solid; box-shadow: 0 3px 8px rgba(0,0,0,.5); background: #000; }
+  .av.cpu { border-color: #ff8c82; } .av.you { border-color: #8cbeff; }
+  .av svg { display: block; width: 100%; height: 100%; }
+  .pick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .pick .opt { padding: 0; min-height: 0; background: none; border: 3px solid transparent; border-radius: 12px; overflow: hidden; line-height: 0; }
+  .pick .opt.on.you { border-color: #8cbeff; } .pick .opt.on.cpu { border-color: #ff8c82; }
+  .pick .opt svg { width: 100%; display: block; }
+  .pick.boards { grid-template-columns: repeat(3, 1fr); }
+  .pick.boards .opt { padding: 10px 4px; line-height: 1.2; font-size: 16px; background: #e0ba6e; color: #111; }
+  .pick.boards .opt.on { border-color: #fff; }
+  .sheet h3 { margin: 4px 0 0; font-weight: normal; color: #e0ba6e; font-size: 17px; }
   #cribLabel { position: absolute; text-align: center; font-size: 16px; }
   #menuBtn { position: fixed; z-index: 500; top: calc(env(safe-area-inset-top) + 4px); right: calc(env(safe-area-inset-right) + 4px);
              width: 44px; height: 44px; font-size: 24px; color: #fff; background: rgba(0,0,0,.35); border: 1px solid rgba(224,186,110,.6); border-radius: 10px; cursor: pointer; }
@@ -66,6 +77,7 @@
 <body>
 <div id="frame"><div id="stage">
   <div id="board"></div>
+  <div id="avCpu" class="av cpu"></div><div id="avYou" class="av you"></div>
   <div id="scores"><div id="cpuScore"></div><div id="youScore"></div></div>
   <div id="message"></div>
   <div id="count"></div>
@@ -83,10 +95,18 @@
   <button id="newGame">New game</button>
   <button id="voiceBtn"></button>
   <button id="soundBtn"></button>
+  <button id="lookBtn">Avatars &amp; board</button>
   <button id="resetBtn">Reset record</button>
   <label>Volume <input id="volume" type="range" min="0" max="1" step="0.05"></label>
   <div id="sheetLog"></div>
   <button id="closeMenu">Back to the game</button>
+</div></div>
+<div class="overlay" id="look" hidden><div class="sheet" style="overflow-y:auto">
+  <h2>Avatars &amp; board</h2>
+  <h3>You</h3><div class="pick" id="pickYou"></div>
+  <h3>Computer</h3><div class="pick" id="pickCpu"></div>
+  <h3>Board</h3><div class="pick boards" id="pickBoard"></div>
+  <button id="closeLook">Done</button>
 </div></div>
 <div class="overlay" id="start"><div class="sheet">
   <h1>Cribbage</h1>
