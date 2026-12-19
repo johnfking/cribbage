@@ -65,13 +65,34 @@ export const callsForPegging = lines => lines.map(l => ({
 
 export function callsForShow(lines) {
   if (!lines.length) return ['nineteen'];
+  // Speak the way players do: three of a kind is one call (6), and a run that holds
+  // a pair is a "double run" (run + pair), not a run plus separate pairs.
+  const pairRanks = {};
+  for (const l of lines) if (l.text.startsWith('Pair')) {
+    const r = l.text.slice(6, 8).trim().replace(/[♣♦♥♠]/g, '');
+    pairRanks[r] = (pairRanks[r] ?? 0) + 1;
+  }
+  const runs = lines.filter(l => l.text.startsWith('Run'));
+  const runLen = runs.length ? runs[0].points : 0;
+  const runCount = runs.length;
+  const inRun = new Set();
+  if (runCount > 1) for (const r of runs[0].text.slice(8).trim().split(/\s+/)) inRun.add(r.replace(/[♣♦♥♠]/g, ''));
+  const runKey = runCount === 0 ? null : runCount === 1 ? `run${runLen}`
+    : runCount === 2 ? `drun${runLen}` : runCount === 3 ? `trun${runLen}` : `ddrun${runLen}`;
+  const absorbed = runCount > 1 ? { 2: 2, 3: 6, 4: 4 }[runCount] : 0;
+  const calls = [];
+  for (const l of lines) if (l.text.startsWith('Fifteen')) calls.push({ kind: 'fifteen', points: 2 });
+  for (const [rank, n] of Object.entries(pairRanks)) {
+    if (runCount > 1 && inRun.has(rank)) continue;
+    calls.push(n === 1 ? { kind: 'pair', points: 2 } : n === 3 ? { kind: 'trips', points: 6 } : { kind: 'quads', points: 12 });
+  }
+  if (runKey) calls.push({ kind: runKey, points: runLen * runCount + absorbed });
+  for (const l of lines) if (l.text.startsWith('Flush')) calls.push({ kind: `flush${l.points}`, points: l.points });
+  for (const l of lines) if (l.text.startsWith('His nobs')) calls.push({ kind: 'nobs', points: 1 });
   let t = 0;
-  return lines.map(l => {
-    t += l.points;
-    const kind = l.text.startsWith('Fifteen') ? 'fifteen' : l.text.startsWith('Pair') ? 'pair'
-      : l.text.startsWith('Run') ? `run${l.points}` : l.text.startsWith('Flush') ? `flush${l.points}` : 'nobs';
-    return `show-${kind}-${t}`;
-  });
+  const out = calls.map(c => `show-${c.kind}-${t += c.points}`);
+  if (t === 16) out.push('jim-dandy');
+  return out;
 }
 
 export const YOU = 0, CPU = 1, TARGET = 121;
