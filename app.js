@@ -412,15 +412,21 @@ async function run(my) {
           else do c = await wait(my); while (!c || !g.hands[YOU].includes(c) || C.value(c) + g.count > 31);
           g.play(c); sfx('play');
         } else {
-          prompt_(g.hands[YOU].length ? "You can't play without going over 31." : "You're out of cards.", 'Say "Go"');
-          await press();
+          if (g.hands[YOU].length) {
+            prompt_("You can't play without going over 31.", 'Say "Go"');
+            await press();
+          } else {   // nothing left in your hand: no decision to make, so no button to press
+            prompt_("You're out of cards.", null);
+            await sleep(auto ? 40 : 1000, my);
+          }
           g.sayGo(); sfx('go'); sfx('go2', 230);
         }
         break;
       case 'sequenceover': {
         const last = g.hands[0].length + g.hands[1].length === 0;
-        prompt_(g.count === 31 ? 'Thirty-one for 2!' : `${g.turn === YOU ? 'You get' : 'Computer gets'} 1 for ${last ? 'last card' : 'the go'}.`, 'Continue');
-        await press();
+        const youOut = g.hands[YOU].length === 0;   // nothing left to play: just move on after a beat
+        prompt_(g.count === 31 ? 'Thirty-one for 2!' : `${g.turn === YOU ? 'You get' : 'Computer gets'} 1 for ${last ? 'last card' : 'the go'}.`, youOut ? null : 'Continue');
+        if (youOut) await sleep(auto ? 40 : 1600, my); else await press();
         g.nextSequence();
         break;
       }
