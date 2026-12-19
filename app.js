@@ -8,13 +8,13 @@ const $ = id => document.getElementById(id);
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem('crib.' + k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem('crib.' + k, JSON.stringify(v)); } catch {} };
 const prefs = { voice: load('voice', true), sound: load('sound', true), volume: load('volume', .7),
-  board: load('board', 'trio'), voices: [load('voiceYou', 'joe'), load('voiceCpu', 'amy')], avatars: [load('avatarYou', 'captain'), load('avatarCpu', 'cat')] };
+  board: load('board', 'trio'), voices: [load('voiceYou', 'echo'), load('voiceCpu', 'coral')], avatars: [load('avatarYou', 'captain'), load('avatarCpu', 'cat')] };
 const q = new URLSearchParams(location.search);   // ?board=trio&av=lady,coon : try a look without saving it
 if (q.get('board')) prefs.board = q.get('board');
 if (q.get('av')) prefs.avatars = q.get('av').split(',');
 if (!BOARDS[prefs.board]) prefs.board = 'trio';
-const VOICES = { joe: 'Joe', john: 'John', amy: 'Amy', kristin: 'Kristin' };
-prefs.voices = prefs.voices.map((v, i) => VOICES[v] ? v : ['joe', 'amy'][i]);
+const VOICES = { echo: 'Echo', verse: 'Verse', coral: 'Coral', nova: 'Nova', joe: 'Joe', john: 'John', amy: 'Amy', kristin: 'Kristin' };
+prefs.voices = prefs.voices.map((v, i) => VOICES[v] ? v : ['echo', 'coral'][i]);
 prefs.avatars = prefs.avatars.map((a, i) => AVATARS[a] ? a : ['captain', 'cat'][i]);
 
 let ctx = null, gain = null;

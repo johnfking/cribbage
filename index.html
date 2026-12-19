@@ -59,7 +59,8 @@
   .pick .opt svg { width: 100%; display: block; }
   .pick.boards { grid-template-columns: repeat(2, 1fr); }
   .pick.voices { grid-template-columns: 1fr 1fr; }
-  .vrow { display: grid; grid-template-columns: 64px repeat(4, 1fr); margin-bottom: 6px; gap: 6px; align-items: center; font-size: 16px; }
+  .vrow { display: grid; grid-template-columns: repeat(4, 1fr); margin-bottom: 6px; gap: 6px; font-size: 16px; }
+  .vrow span { grid-column: 1 / -1; color: #e0ba6e; font-size: 15px; }
   .vrow button { min-height: 40px !important; font-size: 16px !important; border: 3px solid transparent !important; }
   .vrow button.on { border-color: #fff !important; }
   .pick.boards .opt { padding: 10px 4px; line-height: 1.2; font-size: 16px; background: #e0ba6e; color: #111; }
