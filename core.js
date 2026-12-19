@@ -90,7 +90,9 @@ export function callsForShow(lines) {
   for (const l of lines) if (l.text.startsWith('Flush')) calls.push({ kind: `flush${l.points}`, points: l.points });
   for (const l of lines) if (l.text.startsWith('His nobs')) calls.push({ kind: 'nobs', points: 1 });
   let t = 0;
-  const out = calls.map(c => `show-${c.kind}-${t += c.points}`);
+  // like a player: "fifteen two, and uh fifteen four, and uh a pair makes six". The last call of a count gets an "and a ...",
+  // and a count of one call stands alone (each is recorded with the right tone: going on, or finishing)
+  const out = calls.map((c, i) => `show-${calls.length === 1 ? 'one-' : i === calls.length - 1 ? 'and-' : i > 0 ? 'then-' : ''}${c.kind}-${t += c.points}`);
   if (t === 16) out.push('jim-dandy');
   return out;
 }

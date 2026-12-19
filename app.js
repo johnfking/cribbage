@@ -72,7 +72,10 @@ async function say(who, keys, replace) {
   t.queue.forEach(buffer);
   if (t.busy) return;
   t.busy = true;
-  while (t.queue.length && !t.cancelled) await playUrl(t.queue.shift(), t);
+  while (t.queue.length && !t.cancelled) {
+    await playUrl(t.queue.shift(), t);
+    if (t.queue.length && !t.cancelled) await new Promise(r => setTimeout(r, 90));   // a breath between the calls
+  }
   t.busy = false;
 }
 
