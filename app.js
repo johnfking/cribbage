@@ -427,8 +427,16 @@ function labels() {
 const record = Object.assign({ w: 0, l: 0 }, load('record', {}));
 function recordLabel() { $('record').textContent = `Record: ${record.w} won, ${record.l} lost`; }
 recordLabel();
-let confirmNew = false;
-function closeMenu() { $('menu').hidden = true; confirmNew = false; $('newGame').textContent = 'New game'; }
+let confirmNew = false, confirmReset = false;
+function closeMenu() {
+  $('menu').hidden = true; confirmNew = confirmReset = false;
+  $('newGame').textContent = 'New game'; $('resetBtn').textContent = 'Reset record';
+}
+$('resetBtn').onclick = () => {
+  if (!confirmReset) { confirmReset = true; $('resetBtn').textContent = 'Tap again to erase the record'; return; }
+  record.w = record.l = 0; save('record', record); recordLabel();
+  confirmReset = false; $('resetBtn').textContent = 'Reset record';
+};
 $('menuBtn').onclick = () => { $('menu').hidden = false; $('sheetLog').scrollTop = 1e9; };
 $('closeMenu').onclick = closeMenu;
 $('menu').onclick = e => { if (e.target === $('menu')) closeMenu(); };
