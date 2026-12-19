@@ -397,7 +397,12 @@ async function run(my) {
         clearCards();
         break;
       case 'gameover':
-        prompt_(g.winner === YOU ? 'You win!' : 'Computer wins.', 'Play again');
+        if (!g.recorded) {
+          g.recorded = true;
+          record[g.winner === YOU ? 'w' : 'l']++;
+          save('record', record); recordLabel();
+        }
+        prompt_((g.winner === YOU ? 'You win!' : 'Computer wins.') + `  Record: ${record.w}-${record.l}`, 'Play again');
         while (await wait(my) !== null);
         return start();
     }
@@ -419,6 +424,9 @@ function labels() {
   $('voiceBtn').textContent = 'Voice: ' + (prefs.voice ? 'on' : 'off');
   $('soundBtn').textContent = 'Sound effects: ' + (prefs.sound ? 'on' : 'off');
 }
+const record = Object.assign({ w: 0, l: 0 }, load('record', {}));
+function recordLabel() { $('record').textContent = `Record: ${record.w} won, ${record.l} lost`; }
+recordLabel();
 let confirmNew = false;
 function closeMenu() { $('menu').hidden = true; confirmNew = false; $('newGame').textContent = 'New game'; }
 $('menuBtn').onclick = () => { $('menu').hidden = false; $('sheetLog').scrollTop = 1e9; };
