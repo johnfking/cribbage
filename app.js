@@ -516,10 +516,6 @@ function fillLook() {
     const p = +b.dataset.p; prefs.voices[p] = b.dataset.v; save(p ? 'voiceCpu' : 'voiceYou', b.dataset.v); fillLook();
     if (prefs.voice) { unlockAudio(); say(p, ['peg-fifteen'], true); }
   });
-  $('pickBoard').innerHTML = BOARD_ORDER.map(b => `<button class="opt${prefs.board === b ? ' on' : ''}" data-id="${b}">${BOARDS[b].name}</button>`).join('');
-  $('pickBoard').querySelectorAll('.opt').forEach(b => b.onclick = () => {
-    prefs.board = b.dataset.id; save('board', prefs.board); buildBoard(); relayout(); fillLook();
-  });
 }
 $('lookBtn').onclick = () => { closeMenu(); fillLook(); $('look').hidden = false; };
 $('closeLook').onclick = () => { $('look').hidden = true; };

@@ -121,18 +121,8 @@ function trio() {
   return { w: 318, h: 910, pos, spare: [0, -17], pegR: 9.5, svg: `<svg width="318" height="910" viewBox="0 0 318 910">${s}${pegs(9.5)}</svg>` };
 }
 
-function horseshoe() {
-  const cx = 200, top = 36, bot = 190;
-  const down = r => [...line([cx - r, top], [cx - r, bot], 30), ...arc(cx, bot, r, PI, 0, 50).slice(1), ...line([cx + r, bot], [cx + r, top], 30).slice(1)];
-  const u1 = down(140), u2 = down(96).reverse(), u3 = down(52);
-  const hop = (a, b) => line(a, b, 6).slice(1, -1);
-  const path = [...u1, ...hop(u1.at(-1), u2[0]), ...u2, ...hop(u2.at(-1), u3[0]), ...u3];
-  return pathBoard('H', path, { w: 400, h: 370, theme: 'pine', lane: 10, r: 2.8, pad: 10, gap: 5, frame: 12 });
-}
-
 // How each board sits on the table: rotation (degrees) and the room it may fill, per layout.
 export const BOARDS = {
-  horseshoe: { name: 'Horseshoe', make: horseshoe, fit: { wide: { rot: 0, maxW: 330, maxH: 900 }, tall: { rot: 0, maxW: 620, maxH: 340 } } },
   trio: { name: 'Classic', make: trio, fit: { wide: { rot: 0, maxW: 330, maxH: 900 }, tall: { rot: 90, maxW: 620, maxH: 340 } } },
 };
-export const BOARD_ORDER = ['trio', 'horseshoe'];
+export const BOARD_ORDER = ['trio'];
