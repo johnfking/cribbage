@@ -8,11 +8,13 @@ const $ = id => document.getElementById(id);
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem('crib.' + k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem('crib.' + k, JSON.stringify(v)); } catch {} };
 const prefs = { voice: load('voice', true), sound: load('sound', true), volume: load('volume', .7),
-  board: load('board', 'trio'), avatars: [load('avatarYou', 'captain'), load('avatarCpu', 'cat')] };
+  board: load('board', 'trio'), voices: [load('voiceYou', 'joe'), load('voiceCpu', 'amy')], avatars: [load('avatarYou', 'captain'), load('avatarCpu', 'cat')] };
 const q = new URLSearchParams(location.search);   // ?board=trio&av=lady,coon : try a look without saving it
 if (q.get('board')) prefs.board = q.get('board');
 if (q.get('av')) prefs.avatars = q.get('av').split(',');
 if (!BOARDS[prefs.board]) prefs.board = 'trio';
+const VOICES = { joe: 'Joe', john: 'John', amy: 'Amy', kristin: 'Kristin' };
+prefs.voices = prefs.voices.map((v, i) => VOICES[v] ? v : ['joe', 'amy'][i]);
 prefs.avatars = prefs.avatars.map((a, i) => AVATARS[a] ? a : ['captain', 'cat'][i]);
 
 let ctx = null, gain = null;
@@ -66,7 +68,7 @@ async function say(who, keys, replace) {
   if (replace) hush();
   if (!prefs.voice || !ctx) return;
   const t = talk;
-  t.queue.push(...keys.map(k => `voice/${who}/${k}.wav`));
+  t.queue.push(...keys.map(k => `voice/${prefs.voices[who]}/${k}.wav`));
   t.queue.forEach(buffer);
   if (t.busy) return;
   t.busy = true;
@@ -498,6 +500,12 @@ function fillLook() {
     $(id).querySelectorAll('.opt').forEach(b => b.onclick = () => {
       prefs.avatars[p] = b.dataset.id; save(p ? 'avatarCpu' : 'avatarYou', b.dataset.id); fillLook(); paintAvatars();
     });
+  });
+  $('pickVoice').innerHTML = [['You', 0, 'you'], ['Computer', 1, 'cpu']].map(([label, p]) => `<div class="vrow"><span>${label}</span>${Object.keys(VOICES).map(v =>
+    `<button class="opt${prefs.voices[p] === v ? ' on' : ''}" data-p="${p}" data-v="${v}">${VOICES[v]}</button>`).join('')}</div>`).join('');
+  $('pickVoice').querySelectorAll('button').forEach(b => b.onclick = () => {
+    const p = +b.dataset.p; prefs.voices[p] = b.dataset.v; save(p ? 'voiceCpu' : 'voiceYou', b.dataset.v); fillLook();
+    if (prefs.voice) { unlockAudio(); say(p, ['peg-fifteen'], true); }
   });
   $('pickBoard').innerHTML = BOARD_ORDER.map(b => `<button class="opt${prefs.board === b ? ' on' : ''}" data-id="${b}">${BOARDS[b].name}</button>`).join('');
   $('pickBoard').querySelectorAll('.opt').forEach(b => b.onclick = () => {

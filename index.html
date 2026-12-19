@@ -57,7 +57,11 @@
   .pick .opt { padding: 0; min-height: 0; background: none; border: 3px solid transparent; border-radius: 12px; overflow: hidden; line-height: 0; }
   .pick .opt.on.you { border-color: #8cbeff; } .pick .opt.on.cpu { border-color: #ff8c82; }
   .pick .opt svg { width: 100%; display: block; }
-  .pick.boards { grid-template-columns: repeat(3, 1fr); }
+  .pick.boards { grid-template-columns: repeat(2, 1fr); }
+  .pick.voices { grid-template-columns: 1fr 1fr; }
+  .vrow { display: grid; grid-template-columns: 64px repeat(4, 1fr); margin-bottom: 6px; gap: 6px; align-items: center; font-size: 16px; }
+  .vrow button { min-height: 40px !important; font-size: 16px !important; border: 3px solid transparent !important; }
+  .vrow button.on { border-color: #fff !important; }
   .pick.boards .opt { padding: 10px 4px; line-height: 1.2; font-size: 16px; background: #e0ba6e; color: #111; }
   .pick.boards .opt.on { border-color: #fff; }
   .sheet h3 { margin: 4px 0 0; font-weight: normal; color: #e0ba6e; font-size: 17px; }
@@ -95,16 +99,17 @@
   <button id="newGame">New game</button>
   <button id="voiceBtn"></button>
   <button id="soundBtn"></button>
-  <button id="lookBtn">Avatars &amp; board</button>
+  <button id="lookBtn">Avatars, voices &amp; board</button>
   <button id="resetBtn">Reset record</button>
   <label>Volume <input id="volume" type="range" min="0" max="1" step="0.05"></label>
   <div id="sheetLog"></div>
   <button id="closeMenu">Back to the game</button>
 </div></div>
 <div class="overlay" id="look" hidden><div class="sheet" style="overflow-y:auto">
-  <h2>Avatars &amp; board</h2>
+  <h2>Looks &amp; voices</h2>
   <h3>You</h3><div class="pick" id="pickYou"></div>
   <h3>Computer</h3><div class="pick" id="pickCpu"></div>
+  <h3>Voices (tap to hear)</h3><div id="pickVoice"></div>
   <h3>Board</h3><div class="pick boards" id="pickBoard"></div>
   <button id="closeLook">Done</button>
 </div></div>
