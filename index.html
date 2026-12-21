@@ -66,6 +66,36 @@
   .pick.boards .opt { padding: 10px 4px; line-height: 1.2; font-size: 16px; background: #e0ba6e; color: #111; }
   .pick.boards .opt.on { border-color: #fff; }
   .sheet h3 { margin: 4px 0 0; font-weight: normal; color: #e0ba6e; font-size: 17px; }
+  .over { position: relative; z-index: 1; text-align: center; overflow-y: auto; max-height: 94%; box-shadow: 0 10px 40px #000a; animation: pop .45s cubic-bezier(.2,1.4,.4,1); }
+  .over h1 { font-size: 44px; line-height: 1.1; color: #ffd76a; text-shadow: 0 3px 10px #000a; }
+  .over.lost h1 { color: #cfd8d2; }
+  #overNote { color: #e0ba6e; font-size: 17px; }
+  .faces { display: flex; justify-content: center; align-items: flex-end; gap: 22px; }
+  .faces figure { margin: 0; font-size: 16px; }
+  .faces figure > div { width: 88px; height: 88px; margin: 0 auto 6px; border-radius: 16px; overflow: hidden; border: 3px solid; }
+  .faces svg { display: block; width: 100%; height: 100%; }
+  .faces .you > div { border-color: #8cbeff; } .faces .cpu > div { border-color: #ff8c82; }
+  .faces figure.winner > div { width: 112px; height: 112px; box-shadow: 0 0 22px #ffd76acc; }
+  .faces b { display: block; font-size: 24px; font-weight: normal; }
+  .over table { border-collapse: collapse; margin: 0 auto; width: 100%; font-size: 17px; }
+  .over th, .over td { padding: 6px 8px; border-bottom: 1px solid #e0ba6e44; font-weight: normal; }
+  .over thead th { color: #e0ba6e; font-size: 14px; }
+  .over tbody th { text-align: left; }
+  .over button { flex: none; }
+  .sheet button.quiet { background: none; color: #f0e6c8; border: 1px solid #e0ba6e; }
+  #confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  #confetti i { position: absolute; top: -20px; width: 9px; height: 15px; animation: fall linear forwards; }
+  @media (max-height: 700px) {
+    .sheet.over { gap: 6px; padding: 10px 18px; }
+    .over h1 { font-size: 30px; }
+    .faces figure > div { width: 56px; height: 56px; margin-bottom: 2px; } .faces figure.winner > div { width: 70px; height: 70px; }
+    .faces b { font-size: 18px; display: inline; margin-left: 4px; }
+    .over th, .over td { padding: 2px 8px; }
+    .over button { min-height: 40px; }
+  }
+  @keyframes pop { from { transform: scale(.7); opacity: 0; } }
+  @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
+  @media (prefers-reduced-motion: reduce) { .over { animation: none; } #confetti { display: none; } }
   #cribLabel { position: absolute; text-align: center; font-size: 16px; }
   #menuBtn { position: fixed; z-index: 500; top: calc(env(safe-area-inset-top) + 4px); right: calc(env(safe-area-inset-right) + 4px);
              width: 44px; height: 44px; font-size: 24px; color: #fff; background: rgba(0,0,0,.35); border: 1px solid rgba(224,186,110,.6); border-radius: 10px; cursor: pointer; }
@@ -113,6 +143,23 @@
   <h3>Voices (tap to hear)</h3><div id="pickVoice"></div>
   <button id="closeLook">Done</button>
 </div></div>
+<div class="overlay" id="over" hidden>
+  <div id="confetti"></div>
+  <div class="sheet over" role="dialog" aria-labelledby="overTitle">
+    <h1 id="overTitle"></h1>
+    <div id="overNote"></div>
+    <div class="faces">
+      <figure class="you"><div id="overYou"></div><figcaption>You <b id="overYouScore"></b></figcaption></figure>
+      <figure class="cpu"><div id="overCpu"></div><figcaption>Computer <b id="overCpuScore"></b></figcaption></figure>
+    </div>
+    <table><thead><tr><th></th><th>Won</th><th>Lost</th></tr></thead><tbody>
+      <tr><th>This session</th><td id="sesW"></td><td id="sesL"></td></tr>
+      <tr><th>All time</th><td id="allW"></td><td id="allL"></td></tr>
+    </tbody></table>
+    <button id="againBtn">Play again</button>
+    <button id="quitBtn" class="quiet">Quit</button>
+  </div>
+</div>
 <div class="overlay" id="start"><div class="sheet">
   <h1>Cribbage</h1>
   <button id="startBtn">Deal me in</button>

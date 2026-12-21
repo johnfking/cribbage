@@ -452,17 +452,48 @@ async function run(my) {
       case 'gameover':
         if (!g.recorded) {
           g.recorded = true;
-          record[g.winner === YOU ? 'w' : 'l']++;
+          const k = g.winner === YOU ? 'w' : 'l';
+          record[k]++; session[k]++;
           save('record', record); recordLabel();
         }
-        prompt_((g.winner === YOU ? 'You win!' : 'Computer wins.') + `  Record: ${record.w}-${record.l}`, 'Play again');
-        while (await wait(my) !== null);
-        return start();
+        prompt_(g.winner === YOU ? 'You win!' : 'Computer wins.', null);
+        await sleep(1400, my);   // let the winning peg get home first
+        showGameOver(g);
+        return;
     }
   }
 }
 
+// ---------- end of game ----------
+function showGameOver(g) {
+  const won = g.winner === YOU, loser = g.score[won ? CPU : YOU];
+  $('overTitle').textContent = won ? 'You won!' : 'Computer wins';
+  $('overNote').textContent = loser <= 60 ? (won ? 'A double skunk!' : 'Double skunked...') : loser <= 90 ? (won ? 'A skunk!' : 'Skunked.')
+    : `By ${121 - loser} ${121 - loser === 1 ? 'point' : 'points'}`;
+  [[YOU, 'You'], [CPU, 'Cpu']].forEach(([p, id]) => {
+    $('over' + id).innerHTML = AVATARS[prefs.avatars[p]].draw(g.winner === p ? 'happy' : 'sad');
+    $('over' + id).parentElement.classList.toggle('winner', g.winner === p);
+    $(`over${id}Score`).textContent = g.score[p];
+  });
+  $('sesW').textContent = session.w; $('sesL').textContent = session.l;
+  $('allW').textContent = record.w; $('allL').textContent = record.l;
+  document.querySelector('.over').classList.toggle('lost', !won);
+  const colors = ['#ffd76a', '#ff6b5e', '#6fb0ff', '#7ee08a', '#ffffff'];
+  $('confetti').innerHTML = won ? Array.from({ length: 90 }, (_, i) =>
+    `<i style="left:${Math.random() * 100}%;background:${colors[i % colors.length]};animation-duration:${2.2 + Math.random() * 2}s;animation-delay:${Math.random() * 1.2}s"></i>`).join('') : '';
+  $('menu').hidden = $('look').hidden = true;
+  $('over').hidden = false;
+}
+$('againBtn').onclick = () => start();
+$('quitBtn').onclick = () => {   // a web page can't close itself, so "quit" ends the session at the title screen
+  gen++; input = null; game = null;
+  hush(); clearCards(); selected.clear();
+  session.w = session.l = 0;
+  $('over').hidden = true; $('start').hidden = false;
+};
+
 function start() {
+  $('over').hidden = true;
   gen++;
   input = null; heard = 0; lastScore = [0, 0]; flash[0] = flash[1] = null;
   hush(); clearCards(); selected.clear();
@@ -478,6 +509,7 @@ function labels() {
   $('soundBtn').textContent = 'Sound effects: ' + (prefs.sound ? 'on' : 'off');
 }
 const record = Object.assign({ w: 0, l: 0 }, load('record', {}));
+const session = { w: 0, l: 0 };   // since the page was opened, or since Quit
 function recordLabel() { $('record').textContent = `Record: ${record.w} won, ${record.l} lost`; }
 recordLabel();
 let confirmNew = false, confirmReset = false;
@@ -487,7 +519,7 @@ function closeMenu() {
 }
 $('resetBtn').onclick = () => {
   if (!confirmReset) { confirmReset = true; $('resetBtn').textContent = 'Tap again to erase the record'; return; }
-  record.w = record.l = 0; save('record', record); recordLabel();
+  record.w = record.l = session.w = session.l = 0; save('record', record); recordLabel();
   confirmReset = false; $('resetBtn').textContent = 'Reset record';
 };
 $('menuBtn').onclick = () => { $('menu').hidden = false; $('sheetLog').scrollTop = 1e9; };
